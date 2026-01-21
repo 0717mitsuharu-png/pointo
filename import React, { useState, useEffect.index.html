@@ -1,0 +1,249 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import './RPGApp.css'; // 下記のCSSセクションを参照
+
+const RPGPointApp = () => {
+  // --- 状態管理 ---
+  const [totalPoints, setTotalPoints] = useState(0);
+  const [achieveCount, setAchieveCount] = useState(0); // 王冠進化用
+  const [days, setDays] = useState([
+    { id: 1, label: '月', status: 'none', isHoliday: false },
+    { id: 2, label: '火', status: 'none', isHoliday: false },
+    { id: 3, label: '水', status: 'none', isHoliday: false },
+    { id: 4, label: '木', status: 'none', isHoliday: false },
+    { id: 5, label: '金', status: 'none', isHoliday: false },
+  ]);
+  const [comboCount, setComboCount] = useState(0);
+  const [showEffect, setShowEffect] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [lotteryResult, setLotteryResult] = useState(null);
+
+  // --- データの永続化 (localStorage) ---
+  useEffect(() => {
+    const savedData = localStorage.getItem('rpg_point_data');
+    if (savedData) {
+      const parsed = JSON.parse(savedData);
+      setTotalPoints(parsed.totalPoints || 0);
+      setAchieveCount(parsed.achieveCount || 0);
+      setComboCount(parsed.comboCount || 0);
+    }
+  }, []);
+
+  useEffect(() => {
+    const data = { totalPoints, achieveCount, comboCount };
+    localStorage.setItem('rpg_point_data', JSON.stringify(data));
+  }, [totalPoints, achieveCount, comboCount]);
+
+  // --- ロジック: ポイント計算 ---
+  const handleAction = (id, type) => {
+    let pointAdd = 0;
+    let newCombo = comboCount;
+    let newAchieveCount = achieveCount;
+
+    if (type === '達成') {
+      pointAdd = 6; // 基本1 + ボーナス5
+      if (newCombo > 0) pointAdd += 1; // コンボボーナス
+      newCombo += 1;
+      newAchieveCount += 1;
+      
+      // 全曜日達成チェック (最後の1つを達成した時)
+      const currentAchieved = days.filter(d => d.status === '達成' || d.isHoliday).length;
+      if (currentAchieved === 4) pointAdd += 3; // パーフェクトボーナス
+
+      setShowEffect(true);
+      setTimeout(() => setShowEffect(false), 2000);
+    } else {
+      newCombo = 0;
+    }
+
+    setDays(days.map(d => d.id === id ? { ...d, status: type } : d));
+    setTotalPoints(prev => prev + pointAdd);
+    setComboCount(newCombo);
+    setAchieveCount(newAchieveCount);
+  };
+
+  // --- ロジック: くじ引き ---
+  const playLottery = (cost, chance) => {
+    if (totalPoints < cost) {
+      alert("ポイントが足りないぞ！冒険して貯めよう！");
+      return;
+    }
+    setTotalPoints(prev => prev - cost);
+    const win = Math.random() < chance;
+    setLotteryResult(win ? "あたり！お宝ゲット！" : "はずれ…次こそは！");
+    setTimeout(() => setLotteryResult(null), 3000);
+  };
+
+  // --- 王冠ランク判定 ---
+  const getCrownRank = () => {
+    if (achieveCount >= 41) return 'premium';
+    if (achieveCount >= 31) return 'red';
+    if (achieveCount >= 21) return 'gold';
+    if (achieveCount >= 11) return 'silver';
+    if (achieveCount >= 1) return 'bronze';
+    return 'none';
+  };
+
+  return (
+    <div className="rpg-app-container">
+      {/* 達成エフェクト */}
+      {showEffect && <div className="achieve-animation">達成！</div>}
+
+      {/* ヘッダーエリア */}
+      <header className="rpg-header">
+        <div className={`crown-display ${getCrownRank()}`}>
+          <span className="crown-icon">👑</span>
+          <span className="crown-text">ランク: {getCrownRank().toUpperCase()}</span>
+        </div>
+        <div className="point-counter">
+          <span className="point-label">合計ポイント</span>
+          <span className="point-value">{totalPoints} pt</span>
+        </div>
+      </header>
+
+      {/* メインエリア: 曜日カード */}
+      <main className="card-container">
+        {days.map(day => (
+          <div key={day.id} className={`day-card ${day.isHoliday ? 'is-holiday' : ''}`}>
+            <div className="card-header">
+              <h3>{day.label}曜日</h3>
+              <button 
+                className={`lever-switch ${day.isHoliday ? 'off' : 'on'}`}
+                onClick={() => setDays(days.map(d => d.id === day.id ? { ...d, isHoliday: !d.isHoliday } : d))}
+              >
+                {day.isHoliday ? '封印中' : '稼働中'}
+              </button>
+            </div>
+            
+            <div className="card-buttons">
+              <button className="btn-achieve" onClick={() => handleAction(day.id, '達成')}>達成</button>
+              <button className="btn-rest" onClick={() => handleAction(day.id, '休み')}>休み</button>
+              <button className="btn-close" onClick={() => handleAction(day.id, 'おしい')}>おしい</button>
+            </div>
+          </div>
+        ))}
+      </main>
+
+      {/* フッターエリア */}
+      <footer className="rpg-footer">
+        <div className="shop-area">
+          <button className="btn-shop" onClick={() => playLottery(10, 0.5)}>10ptくじ</button>
+          <button className="btn-shop highlight" onClick={() => playLottery(20, 1.0)}>20ptくじ</button>
+        </div>
+
+        {/* 先生モード */}
+        <div className="admin-area">
+          {!isAdmin ? (
+            <button className="btn-admin-lock" onClick={() => {
+              const pw = prompt("秘密の合言葉を入れてね");
+              if (pw === "0717") setIsAdmin(true);
+            }}>⚙️</button>
+          ) : (
+            <div className="admin-controls">
+              <button onClick={() => {setTotalPoints(0); setAchieveCount(0); setIsAdmin(false);}}>全リセット</button>
+              <button onClick={() => setIsAdmin(false)}>閉じる</button>
+            </div>
+          )}
+        </div>
+      </footer>
+
+      {/* くじ引き結果ポップアップ */}
+      {lotteryResult && <div className="lottery-popup">{lotteryResult}</div>}
+    </div>
+  );
+};
+
+export default RPGPointApp;/* --- ベースデザイン --- */
+.rpg-app-container {
+  background: #2c1e14; /* 古い羊皮紙や暗いダンジョンのイメージ */
+  color: #fff;
+  font-family: 'Hiragino Kaku Gothic Pro', sans-serif;
+  min-height: 100vh;
+  padding: 20px;
+  overflow-x: hidden;
+}
+
+/* --- ヘッダー・ポイント表示 --- */
+.point-counter {
+  background: linear-gradient(135deg, #ffd700, #b8860b);
+  border: 4px solid #fff;
+  border-radius: 15px;
+  padding: 10px 20px;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+  float: right;
+}
+
+/* --- 王冠進化システムのデザイン --- */
+.crown-display {
+  padding: 10px;
+  border-radius: 10px;
+  display: inline-block;
+}
+.bronze { color: #cd7f32; filter: drop-shadow(0 0 5px #cd7f32); }
+.silver { color: #c0c0c0; filter: drop-shadow(0 0 5px #c0c0c0); }
+.gold { color: #ffd700; filter: drop-shadow(0 0 10px #ffd700); }
+.red { color: #ff4500; filter: drop-shadow(0 0 15px #ff4500); font-weight: bold; }
+.premium { 
+  background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+  background-size: 200%;
+  animation: rainbow-bg 2s linear infinite;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.8));
+}
+
+/* --- 達成！バウンドアニメーション --- */
+.achieve-animation {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 80px;
+  color: #ff0000;
+  -webkit-text-stroke: 3px #fff;
+  font-weight: bold;
+  z-index: 1000;
+  animation: bounce-in-out 2s forwards;
+  pointer-events: none;
+}
+
+@keyframes bounce-in-out {
+  0% { transform: translate(-50%, -50%) scale(0.1); opacity: 0; }
+  30% { transform: translate(-50%, -50%) scale(1.5); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+  80% { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+}
+
+/* --- カード・ボタンの質感 --- */
+.day-card {
+  background: url('parchment-bg.jpg') #f3e5ab; /* 羊皮紙風背景 */
+  color: #333;
+  border-radius: 10px;
+  margin: 10px;
+  padding: 15px;
+  transition: opacity 0.5s;
+}
+.is-holiday {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.btn-achieve {
+  background: linear-gradient(to bottom, #ff4500, #8b0000);
+  border: 2px solid #ffd700;
+  color: white;
+  border-radius: 5px;
+  padding: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #5e0000;
+}
+.btn-achieve:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+/* --- レインボー背景用 --- */
+@keyframes rainbow-bg {
+  0% { background-position: 0%; }
+  100% { background-position: 200%; }
+}
